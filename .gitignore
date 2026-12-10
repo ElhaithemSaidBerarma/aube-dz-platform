@@ -18,8 +18,9 @@ coverage/
 *.tsbuildinfo
 
 # Local data (never commit personal data or dumps)
-uploads/
-storage/
+/uploads/
+/storage/
+infra/storage/s3.json
 backups/
 *.dump
 backups/**/*.sql

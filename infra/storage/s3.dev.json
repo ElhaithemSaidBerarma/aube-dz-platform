@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "aube_app_service",
+      "credentials": [{ "accessKey": "aube_app_service", "secretKey": "dev_storage_secret_change_me" }],
+      "actions": ["Read", "Write", "List", "Tagging", "Admin"]
+    }
+  ]
+}
