@@ -34,13 +34,17 @@ jobs:
         run: pnpm --filter @aube/shared test && pnpm --filter @aube/forms test && pnpm --filter @aube/api test
       - name: migrations apply on a clean database (roles, triggers, grants)
         env:
+          PGHOST: localhost
           PGPASSWORD: ci_only_password
+          MIGRATOR_DB_PASSWORD: ci
+          APP_DB_PASSWORD: ci
+          READONLY_DB_PASSWORD: ci
+          KEYCLOAK_DB_PASSWORD: ci
         run: |
           sudo apt-get install -y postgresql-client >/dev/null
-          psql -h localhost -U postgres -c "CREATE ROLE aube_migrator LOGIN PASSWORD 'ci'; CREATE ROLE aube_app LOGIN PASSWORD 'ci'; CREATE ROLE aube_readonly LOGIN PASSWORD 'ci';"
-          psql -h localhost -U postgres -c "CREATE DATABASE aube_app OWNER aube_migrator;"
-          psql -h localhost -U postgres -d aube_app -c "ALTER SCHEMA public OWNER TO aube_migrator; ALTER DEFAULT PRIVILEGES FOR ROLE aube_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO aube_app; ALTER DEFAULT PRIVILEGES FOR ROLE aube_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO aube_app; GRANT USAGE ON SCHEMA public TO aube_app;"
-          cd apps/api && DATABASE_MIGRATION_URL=postgresql://aube_migrator:ci@localhost:5432/aube_app SHADOW_DATABASE_URL=postgresql://aube_migrator:ci@localhost:5432/aube_app npx prisma migrate deploy
+          # same roles/databases/grants script the dev and production postgres containers run
+          sh infra/postgres/init/01-roles-and-databases.sh
+          cd apps/api && DATABASE_MIGRATION_URL=postgresql://aube_migrator:ci@localhost:5432/aube_app SHADOW_DATABASE_URL=postgresql://aube_migrator:ci@localhost:5432/aube_shadow npx prisma migrate deploy
           PGPASSWORD=ci psql -h localhost -U aube_app -d aube_app -c "DELETE FROM audit_events" && exit 1 || echo "audit_events protected"
       - name: build apps
         run: pnpm --filter @aube/web-public build && pnpm --filter @aube/web-admin build && pnpm --filter @aube/api exec prisma generate && pnpm --filter @aube/api build
