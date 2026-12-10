@@ -51,7 +51,7 @@ ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/main.js"]
 
 # ---------------------------------------------------------------- Keycloak (theme + trusted-browser extension, D-70)
-FROM maven:3.9.9-eclipse-temurin-21 AS kc-ext
+FROM maven:3.10.0-eclipse-temurin-27 AS kc-ext
 WORKDIR /ext
 COPY infra/keycloak/extensions/trusted-device/ ./
 RUN mvn -q -B package
