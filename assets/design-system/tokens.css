@@ -1,0 +1,39 @@
+/* v2.3: self-hosted fonts only (docs/11). Tajawal (AR) and Montserrat (FR), weight 500 minimum. No Google Fonts. */
+@font-face{font-family:'Tajawal';src:url('../fonts/tajawal/Tajawal-Medium.ttf') format('truetype');font-weight:500;font-display:swap}
+@font-face{font-family:'Tajawal';src:url('../fonts/tajawal/Tajawal-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+@font-face{font-family:'Tajawal';src:url('../fonts/tajawal/Tajawal-ExtraBold.ttf') format('truetype');font-weight:800;font-display:swap}
+@font-face{font-family:'Montserrat';src:url('../fonts/montserrat/Montserrat[wght].ttf') format('truetype');font-weight:500 800;font-display:swap}
+/* AUBE DZ INVEST PRO - design tokens v1.0 (Brand Guidelines v2.0) */
+:root {
+  /* Couleurs de marque */
+  --adz-indigo: #2E2A7A;      /* primaire : titres, logo, boutons principaux */
+  --adz-turquoise: #00B894;   /* secondaire : accents, CTA, icones */
+  --adz-turquoise-light: #6FDCC9; /* accent : fonds uniquement, jamais pour du texte */
+  --adz-night: #1B1846;       /* fonds sombres, pied de page */
+  --adz-turquoise-text: #007A63; /* turquoise lisible sur fond clair */
+  /* Neutres */
+  --adz-mist: #F4F5FA;   /* fond de page */
+  --adz-line: #DDDCEA;   /* bordures, separateurs */
+  --adz-lilac: #8E8BB8;  /* texte secondaire sur fond sombre */
+  --adz-slate: #5B5C77;  /* texte courant secondaire */
+  --adz-white: #FFFFFF;
+  /* Typographie */
+  --adz-font-title: 'Montserrat', 'Segoe UI', Arial, sans-serif;
+  --adz-font-body: 'Montserrat', 'Segoe UI', Arial, sans-serif;
+  --adz-font-title-ar: 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
+  --adz-font-body-ar: 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
+  /* Echelle typographique (ratio 1.25) */
+  --adz-fs-xs: 0.75rem; --adz-fs-sm: 0.875rem; --adz-fs-base: 1rem;
+  --adz-fs-lg: 1.25rem; --adz-fs-xl: 1.5625rem; --adz-fs-2xl: 1.953rem;
+  --adz-fs-3xl: 2.441rem; --adz-fs-4xl: 3.052rem;
+  /* Espacements (base 4px) */
+  --adz-space-1: 4px; --adz-space-2: 8px; --adz-space-3: 12px; --adz-space-4: 16px;
+  --adz-space-5: 24px; --adz-space-6: 32px; --adz-space-7: 48px; --adz-space-8: 64px;
+  /* Rayons */
+  --adz-radius-sm: 4px; --adz-radius-md: 8px; --adz-radius-lg: 14px; --adz-radius-pill: 999px;
+  /* Ombres */
+  --adz-shadow-1: 0 1px 2px rgba(27,24,70,.08), 0 2px 8px rgba(27,24,70,.06);
+  --adz-shadow-2: 0 8px 28px rgba(27,24,70,.14);
+  /* Regle des 57 degres */
+  --adz-angle: 57deg;
+}

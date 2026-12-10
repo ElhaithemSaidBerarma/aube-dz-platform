@@ -1,0 +1,142 @@
+{
+  "realm": "aube-dz",
+  "enabled": true,
+  "displayName": "AUBE DZ",
+  "loginTheme": "aube",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["ar", "fr"],
+  "defaultLocale": "ar",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": true,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 900,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "permanentLockout": false,
+  "passwordPolicy": "length(12) and notUsername",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "eventsEnabled": true,
+  "eventsExpiration": 7776000,
+  "enabledEventTypes": ["LOGIN", "LOGIN_ERROR", "LOGOUT", "CODE_TO_TOKEN_ERROR", "UPDATE_TOTP", "REMOVE_TOTP"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "roles": {
+    "realm": [{ "name": "admin", "description": "AUBE DZ administrator (Phase 1: all permissions)" }]
+  },
+  "requiredActions": [
+    { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": true, "defaultAction": true, "priority": 10 },
+    { "alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": true, "defaultAction": false, "priority": 20 }
+  ],
+  "clients": [
+    {
+      "clientId": "aube-admin-web",
+      "name": "AUBE DZ admin portal",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": ["http://localhost:5174/*", "http://localhost:3000/admin/*"],
+      "webOrigins": ["http://localhost:5174", "http://localhost:3000"],
+      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "http://localhost:5174/*##http://localhost:3000/admin/*" },
+      "protocolMappers": [
+        {
+          "name": "aube-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.client.audience": "aube-api", "access.token.claim": "true", "id.token.claim": "false" }
+        }
+      ]
+    },
+    {
+      "clientId": "aube-api",
+      "name": "AUBE DZ API (audience only)",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false
+    },
+    {
+      "clientId": "aube-dev-cli",
+      "name": "DEV ONLY - API integration tests (direct grant + TOTP). Never in production.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "aube-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.client.audience": "aube-api", "access.token.claim": "true", "id.token.claim": "false" }
+        }
+      ]
+    },
+    {
+      "clientId": "aube-audit-reader",
+      "name": "Login-event importer",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "dev-audit-reader-secret-change-me",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "admin1",
+      "email": "admin1@example.test",
+      "firstName": "Directeur",
+      "lastName": "Général",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["admin"],
+      "requiredActions": [],
+      "credentials": [
+        { "type": "password", "value": "Admin1-dev-password", "temporary": false },
+        {
+          "type": "otp",
+          "userLabel": "dev authenticator",
+          "secretData": "{\"value\":\"aube-dev-totp-secret-01\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
+        }
+      ]
+    },
+    {
+      "username": "admin2",
+      "email": "admin2@example.test",
+      "firstName": "Responsable",
+      "lastName": "Marketing",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["admin"],
+      "requiredActions": [],
+      "credentials": [
+        { "type": "password", "value": "Admin2-dev-password", "temporary": false },
+        {
+          "type": "otp",
+          "userLabel": "dev authenticator",
+          "secretData": "{\"value\":\"aube-dev-totp-secret-02\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
+        }
+      ]
+    },
+    {
+      "username": "service-account-aube-audit-reader",
+      "enabled": true,
+      "serviceAccountClientId": "aube-audit-reader",
+      "clientRoles": { "realm-management": ["view-events", "view-users"] }
+    }
+  ]
+}

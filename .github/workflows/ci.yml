@@ -1,0 +1,61 @@
+# CI on every pull request (technical/04 §4.4). Actions are pinned to full commit SHAs;
+# Dependabot (.github/dependabot.yml) keeps them current. Verify each SHA once when the
+# repository is created:  gh api repos/<owner>/<repo>/git/ref/tags/<tag>
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.10-alpine
+        env: { POSTGRES_PASSWORD: ci_only_password }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22.18.0 }
+      - run: corepack enable && corepack prepare pnpm@10.34.9 --activate
+      - run: pnpm install --frozen-lockfile
+      - name: build packages
+        run: pnpm --filter @aube/shared build && pnpm --filter @aube/forms build && pnpm fonts
+      - name: typecheck
+        run: pnpm -r --filter "./packages/*" --filter "./apps/*" typecheck
+      - name: unit tests
+        run: pnpm --filter @aube/shared test && pnpm --filter @aube/forms test && pnpm --filter @aube/api test
+      - name: migrations apply on a clean database (roles, triggers, grants)
+        env:
+          PGPASSWORD: ci_only_password
+        run: |
+          sudo apt-get install -y postgresql-client >/dev/null
+          psql -h localhost -U postgres -c "CREATE ROLE aube_migrator LOGIN PASSWORD 'ci'; CREATE ROLE aube_app LOGIN PASSWORD 'ci'; CREATE ROLE aube_readonly LOGIN PASSWORD 'ci';"
+          psql -h localhost -U postgres -c "CREATE DATABASE aube_app OWNER aube_migrator;"
+          psql -h localhost -U postgres -d aube_app -c "ALTER SCHEMA public OWNER TO aube_migrator; ALTER DEFAULT PRIVILEGES FOR ROLE aube_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO aube_app; ALTER DEFAULT PRIVILEGES FOR ROLE aube_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO aube_app; GRANT USAGE ON SCHEMA public TO aube_app;"
+          cd apps/api && DATABASE_MIGRATION_URL=postgresql://aube_migrator:ci@localhost:5432/aube_app SHADOW_DATABASE_URL=postgresql://aube_migrator:ci@localhost:5432/aube_app npx prisma migrate deploy
+          PGPASSWORD=ci psql -h localhost -U aube_app -d aube_app -c "DELETE FROM audit_events" && exit 1 || echo "audit_events protected"
+      - name: build apps
+        run: pnpm --filter @aube/web-public build && pnpm --filter @aube/web-admin build && pnpm --filter @aube/api exec prisma generate && pnpm --filter @aube/api build
+      - name: no external font or script hosts in built HTML/CSS (D-47)
+        run: |
+          ! grep -rEl "fonts\.googleapis|fonts\.gstatic|cdn\.tailwindcss|unpkg\.com|jsdelivr" apps/web-public/dist apps/web-admin/dist
+      - name: secret scan (full history)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+
+  image-scan:
+    runs-on: ubuntu-24.04
+    needs: build-test
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: docker build -f infra/docker/Dockerfile --target app -t aube-app:ci .
+      - run: docker build -f infra/docker/Dockerfile --target keycloak -t aube-keycloak:ci .
+      - uses: aquasecurity/trivy-action@dc5a429b52fcf669ce959baa2c2dd26090d2a6c4 # 0.32.0
+        with: { image-ref: "aube-app:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }

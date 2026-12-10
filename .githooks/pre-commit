@@ -1,0 +1,15 @@
+#!/bin/sh
+# Pre-commit guard (technical/04 §4.3): refuse secrets, dumps and local data; run gitleaks when installed.
+# Enable once per clone:  git config core.hooksPath .githooks
+STAGED=$(git diff --cached --name-only --diff-filter=ACM)
+BAD=$(echo "$STAGED" | grep -E '(^|/)\.env($|\.)|\.dump$|(^|/)(uploads|storage|backups|var)/|\.pem$|\.key$|-with-secrets\.json$' | grep -v '^\.env\.example$')
+if [ -n "$BAD" ]; then
+  echo "pre-commit: refusing to commit secrets, dumps or local data:"
+  echo "$BAD"
+  exit 1
+fi
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --config .gitleaks.toml || exit 1
+else
+  echo "pre-commit: gitleaks not installed — install it (required by the project rules)." >&2
+fi

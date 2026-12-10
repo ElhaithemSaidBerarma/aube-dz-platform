@@ -1,0 +1,40 @@
+# Secrets and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+infra/keycloak/*-with-secrets.json
+
+# Dependencies and builds
+node_modules/
+dist/
+build/
+target/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Local data (never commit personal data or dumps)
+uploads/
+storage/
+backups/
+*.dump
+backups/**/*.sql
+tmp/
+
+# Logs and OS/editor files
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Note: Prisma migration files (prisma/migrations/**/migration.sql) MUST be committed.
+
+# Runtime data (published site, ledger)
+var/
+

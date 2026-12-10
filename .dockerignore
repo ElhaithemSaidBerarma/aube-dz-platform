@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+var
+.git
+.env
+.env.*
+!.env.example
+**/*.log
+**/coverage
+backups
+uploads
+storage
+tests/e2e/**/*.png

@@ -1,0 +1,65 @@
+import {
+  Briefcase,
+  Building2,
+  Calendar,
+  GraduationCap,
+  Handshake,
+  Heart,
+  Lightbulb,
+  Megaphone,
+  Presentation,
+  Star,
+  UserRoundCheck,
+  Users,
+  ShieldCheck,
+  Target,
+  Eye,
+  Compass,
+  Award,
+  Flag,
+  MapPin,
+  Phone,
+  Mail,
+  MessageCircle,
+  Globe,
+  Rocket,
+  FileText,
+  CheckCircle2,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** Fixed icon set used by categories and page-builder blocks (docs/12 §12.3). */
+export const ICONS: Record<string, LucideIcon> = {
+  briefcase: Briefcase,
+  building: Building2,
+  calendar: Calendar,
+  graduation: GraduationCap,
+  handshake: Handshake,
+  heart: Heart,
+  lightbulb: Lightbulb,
+  megaphone: Megaphone,
+  presentation: Presentation,
+  star: Star,
+  'user-star': UserRoundCheck,
+  users: Users,
+  shield: ShieldCheck,
+  target: Target,
+  eye: Eye,
+  compass: Compass,
+  award: Award,
+  flag: Flag,
+  'map-pin': MapPin,
+  phone: Phone,
+  mail: Mail,
+  chat: MessageCircle,
+  globe: Globe,
+  rocket: Rocket,
+  file: FileText,
+  check: CheckCircle2,
+};
+export const ICON_NAMES = Object.keys(ICONS);
+
+export function Icon({ name, className, size = 20 }: { name: string; className?: string; size?: number }) {
+  const C = ICONS[name] ?? Star;
+  return <C className={className} size={size} strokeWidth={2} aria-hidden="true" />;
+}

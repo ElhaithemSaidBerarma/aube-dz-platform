@@ -1,0 +1,31 @@
+{
+  "name": "@aube/blocks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aube/shared": "workspace:*",
+    "@aube/ui": "workspace:*",
+    "clsx": "2.1.1"
+  },
+  "peerDependencies": {
+    "@puckeditor/core": "0.24.2",
+    "react": ">=19"
+  },
+  "devDependencies": {
+    "@puckeditor/core": "0.24.2",
+    "@types/react": "19.1.8",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

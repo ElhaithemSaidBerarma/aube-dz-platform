@@ -1,0 +1,99 @@
+/* AUBE DZ login theme (Stitch ADM-01). Brand tokens from docs/11; fonts self-hosted in this theme. */
+@font-face { font-family: 'Tajawal'; src: url('../fonts/Tajawal-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Tajawal'; src: url('../fonts/Tajawal-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Tajawal'; src: url('../fonts/Tajawal-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'Montserrat'; src: url('../fonts/Montserrat-var.woff2') format('woff2'); font-weight: 500 800; font-display: swap; }
+
+:root {
+  --indigo: #2E2A7A; --indigo-hover: #241F66; --night: #1B1846; --turquoise: #00B894; --turquoise-text: #007A63;
+  --mist: #F4F5FA; --line: #DDDCEA; --slate: #5B5C77; --lilac: #8E8BB8; --danger: #C53030;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.aube-body {
+  min-height: 100vh; display: flex; flex-direction: column; background: var(--mist); color: var(--night);
+  font-family: 'Tajawal', 'Montserrat', 'Segoe UI', Tahoma, sans-serif; font-weight: 500; -webkit-font-smoothing: antialiased;
+}
+html[lang='fr'] body.aube-body { font-family: 'Montserrat', 'Segoe UI', Arial, sans-serif; }
+a { color: var(--turquoise-text); font-weight: 700; text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 3px solid var(--turquoise); outline-offset: 2px; }
+
+/* top bar */
+.aube-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 48px; padding-inline: max(16px, calc((100% - 1100px) / 2)); background: var(--night); color: #fff; }
+.aube-internal { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #fff; }
+.aube-internal svg { color: var(--turquoise); flex-shrink: 0; }
+.aube-lang { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9999px; background: var(--indigo); }
+.aube-lang a { padding: 3px 10px; border-radius: 9999px; color: #c9c7e8; font-size: 12px; font-weight: 800; }
+.aube-lang a.active, .aube-lang a:hover { background: #fff; color: var(--indigo); text-decoration: none; }
+
+/* card */
+.aube-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 16px; }
+.aube-card { width: 100%; max-width: 448px; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 8px 28px rgba(27, 24, 70, .14); }
+.aube-card-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; background: var(--indigo); color: #fff; }
+.aube-card-head img { height: 36px; width: auto; }
+.aube-card-head-text { display: flex; flex-direction: column; text-align: end; font-family: 'Montserrat', sans-serif; }
+.aube-card-head-text strong { font-size: 13px; font-weight: 800; letter-spacing: .3px; }
+.aube-card-head-text span { font-size: 14px; color: #dcdaf3; }
+.aube-card-body { padding: 24px; }
+#kc-page-title { margin: 0; font-size: 25px; font-weight: 800; color: var(--indigo); line-height: 1.3; }
+.aube-subtitle { margin: 6px 0 20px; font-size: 14px; color: var(--slate); }
+.aube-foot { margin-top: 20px; font-size: 13px; color: var(--slate); text-align: center; }
+
+/* alerts */
+.aube-alert { margin-bottom: 16px; padding: 10px 14px; border-radius: 8px; font-size: 14px; font-weight: 700; }
+.aube-alert-error { background: #FEE2E2; color: #991B1B; }
+.aube-alert-warning { background: #FEF3C7; color: #92400E; }
+.aube-alert-success, .aube-alert-info { background: #E3F7F2; color: var(--turquoise-text); }
+
+/* forms (Keycloak's own markup) */
+.aube-card-body form > div, .aube-card-body .form-group, .aube-card-body [class*='form-group'] { margin-bottom: 16px; }
+.aube-card-body label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 700; color: var(--night); }
+.aube-card-body input[type='text'], .aube-card-body input[type='password'], .aube-card-body input[type='email'], .aube-card-body input[type='number'], .aube-card-body input:not([type]) {
+  width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--night);
+  font: inherit; font-weight: 500; transition: border-color .15s ease-out, box-shadow .15s ease-out;
+}
+.aube-card-body input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46, 42, 122, .15); }
+.aube-card-body input[aria-invalid='true'] { border-color: var(--danger); }
+#username, #password, #otp, #totp, #password-new, #password-confirm, #email { direction: ltr; text-align: start; }
+html[dir='rtl'] #username, html[dir='rtl'] #password, html[dir='rtl'] #password-new, html[dir='rtl'] #password-confirm { text-align: right; }
+#otp, #totp { font-size: 20px; letter-spacing: 6px; text-align: center !important; font-family: 'Montserrat', monospace; }
+.aube-card-body input[type='submit'], .aube-card-body button[type='submit'], #kc-login, .aube-card-body .btn-primary, .aube-card-body [class*='button--primary'] {
+  width: 100%; height: 46px; margin-top: 4px; border: 0; border-radius: 8px; background: var(--indigo); color: #fff;
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; transition: background-color .15s ease-out;
+}
+.aube-card-body input[type='submit']:hover, #kc-login:hover, .aube-card-body button[type='submit']:hover { background: var(--indigo-hover); }
+.aube-card-body input[type='submit'].btn-default, .aube-card-body button[name='cancel-aia'], .aube-card-body input[name='cancel-aia'] {
+  background: #fff; color: var(--indigo); border: 1px solid var(--line);
+}
+.aube-card-body [id$='-error'], .aube-card-body .kc-feedback-text, .aube-card-body span[aria-live] { display: block; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--danger); }
+/* "forgot password" sits next to the password label */
+#kc-form-options, .aube-card-body .login-pf-settings { display: flex; justify-content: space-between; align-items: center; margin: -4px 0 16px; font-size: 13px; }
+#kc-form-options .checkbox label { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; }
+#kc-registration, #kc-info-wrapper { margin-top: 16px; font-size: 13px; color: var(--slate); text-align: center; }
+/* password visibility toggle button */
+.aube-card-body .pf-c-input-group, .aube-card-body [class*='input-group'] { display: flex; gap: 6px; }
+.aube-card-body .pf-c-input-group button, .aube-card-body [class*='input-group'] button { flex-shrink: 0; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--slate); cursor: pointer; }
+.aube-card-body .pf-c-input-group button, .aube-card-body [class*='input-group'] button {
+  font-size: 0; background: #fff no-repeat center / 20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235B5C77' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+.aube-card-body .pf-c-input-group button i, .aube-card-body [class*='input-group'] button i { display: none; }
+.aube-hint { margin: -4px 0 16px; padding: 10px 12px; border-radius: 8px; background: #E3F7F2; color: var(--turquoise-text); font-size: 13px; font-weight: 700; }
+.aube-otp-devices { display: grid; gap: 8px; margin-bottom: 16px; }
+.aube-otp-device { display: flex !important; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+/* OTP device selection + TOTP enrolment page */
+.aube-card-body .pf-c-tile, .aube-card-body [class*='select-auth-box'] { display: block; padding: 12px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+#kc-totp-secret-qr-code { display: block; margin: 12px auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: #fff; }
+#kc-totp-settings, .aube-card-body ol, .aube-card-body ul { padding-inline-start: 20px; font-size: 14px; line-height: 1.7; color: var(--night); }
+#kc-totp-secret-key { direction: ltr; display: inline-block; font-family: 'Montserrat', monospace; font-weight: 700; color: var(--indigo); }
+.aube-info { margin-top: 16px; font-size: 13px; color: var(--slate); }
+.aube-link { display: inline-block; margin-top: 12px; font-size: 13px; }
+/* hide decorative leftovers from the parent theme */
+#kc-header, #kc-header-wrapper, .kc-logo-text { display: none !important; }
+
+@media (max-width: 480px) {
+  .aube-internal span { font-size: 11px; }
+  .aube-card-head { padding: 16px; }
+  .aube-card-body { padding: 20px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

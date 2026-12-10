@@ -1,0 +1,166 @@
+# Production stack for the Algerian server (technical/04 §4.5, docs/06 NFR-S12/S16).
+# Usage on the server (/opt/aube):  AUBE_TAG=v1.0.0 docker compose -f docker-compose.prod.yml --env-file .env up -d
+# Only nginx publishes ports. data network is internal (no Internet). Exact image tags only.
+name: aube
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging:
+    driver: json-file
+    options: { max-size: "100m", max-file: "5" }
+
+x-app: &app
+  <<: *hardening
+  image: ghcr.io/aube-dz/aube-app:${AUBE_TAG:?set AUBE_TAG}
+  env_file: .env
+  read_only: true
+  user: "1000:1000"
+  tmpfs: ["/tmp:size=64m"]
+  depends_on:
+    postgres: { condition: service_healthy }
+    storage: { condition: service_started }
+  volumes:
+    - public_site:/srv/public_site
+    - privacy_ledger:/var/lib/aube/privacy-ledger
+
+services:
+  nginx:
+    <<: *hardening
+    image: ghcr.io/aube-dz/aube-nginx:${AUBE_TAG:?set AUBE_TAG}
+    read_only: true
+    tmpfs: ["/var/cache/nginx:size=64m,uid=101,gid=101", "/var/run/nginx:size=1m,uid=101,gid=101"]
+    ports: ["80:8080", "443:8443"]
+    volumes:
+      - public_site:/srv/public_site:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot_www:/var/www/certbot:ro
+    networks: [edge, egress]
+    depends_on: [api, keycloak]
+    mem_limit: 256m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  certbot:
+    <<: *hardening
+    image: certbot/certbot:v4.1.1
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    networks: [egress]
+    mem_limit: 128m
+
+  api:
+    <<: *app
+    environment: { APP_MODE: api }
+    networks: [edge, data, egress]
+    mem_limit: 1g
+    cpus: 2.0
+
+  worker:
+    <<: *app
+    environment: { APP_MODE: worker }
+    networks: [data, egress]
+    mem_limit: 1536m
+    cpus: 2.0
+
+  migrate:
+    <<: *app
+    restart: "no"
+    profiles: ["tools"]
+    command: ["npx", "--no-install", "prisma", "migrate", "deploy", "--schema", "prisma/schema.prisma"]
+    networks: [data]
+
+  postgres:
+    <<: *hardening
+    image: postgres:16.10-alpine
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?}
+      READONLY_DB_PASSWORD: ${READONLY_DB_PASSWORD:?}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+      - backups_local:/backups
+    networks: [data]
+    shm_size: 256m
+    mem_limit: 4g
+    cpus: 2.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    <<: *hardening
+    image: ghcr.io/aube-dz/aube-keycloak:${AUBE_TAG:?set AUBE_TAG}
+    command: ["start", "--optimized", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      KC_HOSTNAME: https://aube-dz.com/auth
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:?}
+      AUBE_TRUSTED_DEVICE_KEY: ${AUBE_TRUSTED_DEVICE_KEY:?}
+      AUBE_TRUSTED_DEVICE_DAYS: "30"
+    volumes:
+      - ./keycloak/realm:/opt/keycloak/data/import:ro
+    networks: [edge, data, egress]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 1536m
+    cpus: 2.0
+
+  storage:
+    <<: *hardening
+    # Production engine is confirmed at the pre-production gate (ADR-006); SeaweedFS behind the S3 adapter.
+    image: chrislusf/seaweedfs:3.97
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-volume.max=0"]
+    volumes:
+      - storage_data:/data
+      - ./storage/s3.json:/etc/seaweedfs/s3.json:ro
+    networks: [data]
+    mem_limit: 1g
+
+  clamav:
+    <<: *hardening
+    image: clamav/clamav:1.4.3
+    cap_add: ["CHOWN", "SETGID", "SETUID", "DAC_OVERRIDE"]
+    volumes:
+      - clamav_db:/var/lib/clamav
+    # joins egress only for freshclam signature updates
+    networks: [data, egress]
+    mem_limit: 2g
+
+networks:
+  edge: {}
+  data:
+    internal: true
+  egress: {}
+
+volumes:
+  pg_data:
+  storage_data:
+  clamav_db:
+  public_site:
+  privacy_ledger:
+  backups_local:
+  letsencrypt:
+  certbot_www:

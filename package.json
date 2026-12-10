@@ -1,0 +1,34 @@
+{
+  "name": "aube-dz-platform",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev:infra": "node infra/keycloak/build-extension.mjs --if-missing && docker compose -f infra/compose/docker-compose.dev.yml --env-file .env up -d",
+    "keycloak:ext": "node infra/keycloak/build-extension.mjs",
+    "keycloak:setup": "node infra/keycloak/setup-realm.mjs",
+    "dev:infra:down": "docker compose -f infra/compose/docker-compose.dev.yml --env-file .env down",
+    "build:packages": "pnpm --filter @aube/shared build && pnpm --filter @aube/forms build",
+    "fonts": "node packages/ui/scripts/build-fonts.mjs",
+    "db:migrate": "pnpm --filter @aube/api db:migrate",
+    "db:seed": "pnpm --filter @aube/api db:seed",
+    "dev:api": "pnpm --filter @aube/api dev",
+    "dev:worker": "pnpm --filter @aube/api dev:worker",
+    "dev:admin": "pnpm --filter @aube/web-admin dev",
+    "build:public": "pnpm --filter @aube/web-public build",
+    "build": "pnpm build:packages && pnpm fonts && pnpm -r --filter ./apps/* build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @aube/shared test && pnpm --filter @aube/forms test && pnpm --filter @aube/api test",
+    "test:api-flow": "cd apps/api && node test/e2e/public-flow.mjs && node test/e2e/admin-flow.mjs",
+    "test:e2e": "playwright test",
+    "site:rebuild": "cd apps/api && node scripts/rebuild-site.mjs",
+    "seed:demo": "pnpm --filter @aube/api db:seed --demo",
+    "setup:hooks": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.54.2"
+  }
+}

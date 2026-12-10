@@ -1,0 +1,31 @@
+{
+  "name": "@aube/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme.css": "./src/theme.css",
+    "./fonts/*": "./fonts/*",
+    "./logo-fr-flat.svg": "../../assets/brand/logo_fr_flat.svg",
+    "./logo-fr-neg.svg": "../../assets/brand/logo_fr_neg.svg"
+  },
+  "scripts": {
+    "fonts": "node scripts/build-fonts.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aube/shared": "workspace:*",
+    "clsx": "2.1.1",
+    "lucide-react": "0.525.0"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.8",
+    "react": "19.1.0",
+    "typescript": "5.9.3",
+    "wawoff2": "2.0.1"
+  }
+}

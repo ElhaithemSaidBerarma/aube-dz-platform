@@ -1,0 +1,78 @@
+name: aube-dev
+
+services:
+  postgres:
+    image: postgres:16.10-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres_dev}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-change_me}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:-change_me}
+      READONLY_DB_PASSWORD: ${READONLY_DB_PASSWORD:-change_me}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-change_me}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-change_me}
+      KC_BOOTSTRAP_ADMIN_USERNAME: kcadmin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:-kcadmin_dev}
+      KC_HTTP_PORT: 8080
+      KC_HOSTNAME: http://localhost:8080
+      KC_HEALTH_ENABLED: "true"
+      # dev only: theme changes visible without restart
+      KC_SPI_THEME_CACHE_THEMES: "false"
+      KC_SPI_THEME_CACHE_TEMPLATES: "false"
+      KC_SPI_THEME_STATIC_MAX_AGE: "-1"
+      AUBE_TRUSTED_DEVICE_KEY: ${AUBE_TRUSTED_DEVICE_KEY:-dev_trusted_device_key_change_me_000000}
+      AUBE_TRUSTED_DEVICE_DAYS: "30"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ../keycloak/realm:/opt/keycloak/data/import:ro
+      - ../keycloak/themes/aube:/opt/keycloak/themes/aube:ro
+      - ../keycloak/extensions/trusted-device/target/aube-trusted-device.jar:/opt/keycloak/providers/aube-trusted-device.jar:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  storage:
+    image: chrislusf/seaweedfs:3.97
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-master.volumeSizeLimitMB=1024", "-volume.max=0"]
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - storage_data:/data
+      - ../storage/s3.dev.json:/etc/seaweedfs/s3.json:ro
+
+  clamav:
+    image: clamav/clamav:1.4.3
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav_db:/var/lib/clamav
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
+volumes:
+  pg_data:
+  storage_data:
+  clamav_db:

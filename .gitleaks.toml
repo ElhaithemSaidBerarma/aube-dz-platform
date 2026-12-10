@@ -1,0 +1,17 @@
+title = "AUBE DZ gitleaks config"
+
+[extend]
+useDefault = true
+
+# Dev-only placeholder values (docker-compose.dev.yml, dev realm, .env.example) are not secrets.
+[allowlist]
+description = "documented development placeholders"
+paths = [
+  '''infra/keycloak/realm/aube-dz-realm\.dev\.json''',
+  '''infra/storage/s3\.dev\.json''',
+  '''\.env\.example''',
+]
+regexes = [
+  '''change_me[a-z_]*''',
+  '''dev[-_][a-z-]*secret[a-z-]*''',
+]

@@ -1,0 +1,816 @@
+// AUBE-DZ Phase 1 data model — technical/02.
+// CHECK constraints, triggers, grants and privacy_redact are in raw SQL migrations.
+// Migrations run with the migration role; the app connects as aube_app (datasourceUrl override).
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider          = "postgresql"
+  url               = env("DATABASE_MIGRATION_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- Identity
+
+model User {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  idpSubject  String    @unique @map("idp_subject")
+  userType    String    @default("STAFF") @map("user_type")
+  displayName String    @map("display_name")
+  email       String    @unique
+  personId    String?   @map("person_id") @db.Uuid
+  status      String    @default("ACTIVE")
+  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  person              Person?                 @relation(fields: [personId], references: [id], onDelete: Restrict)
+  assignedSubmissions Submission[]            @relation("assignedAdmin")
+  statusChanges       SubmissionStatusHistory[]
+  notes               Note[]
+  noteVersions        NoteVersion[]
+  auditEvents         AuditEvent[]
+  documentAccess      DocumentAccessLog[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------- Parties
+
+model Person {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName           String    @map("full_name")
+  emailNormalized    String?   @map("email_normalized")
+  phoneE164          String?   @map("phone_e164")
+  whatsappE164       String?   @map("whatsapp_e164")
+  countryCode        String    @map("country_code") @db.Char(2)
+  wilayaId           Int?      @map("wilaya_id") @db.SmallInt
+  city               String?
+  preferredLanguage  String?   @map("preferred_language")
+  preferredChannel   String?   @map("preferred_channel")
+  mergedIntoPersonId String?   @map("merged_into_person_id") @db.Uuid
+  isPlaceholder      Boolean   @default(false) @map("is_placeholder")
+  anonymizedAt       DateTime? @map("anonymized_at") @db.Timestamptz
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  country     Country              @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  wilaya      Wilaya?              @relation(fields: [wilayaId], references: [id], onDelete: Restrict)
+  mergedInto  Person?              @relation("personMerge", fields: [mergedIntoPersonId], references: [id], onDelete: Restrict)
+  mergedFrom  Person[]             @relation("personMerge")
+  submissions Submission[]
+  members     OrganizationMember[]
+  users       User[]
+  notDupA     PersonNotDuplicatePair[] @relation("pairA")
+  notDupB     PersonNotDuplicatePair[] @relation("pairB")
+  mergesAsSource PersonMerge[]     @relation("mergeSource")
+  mergesAsTarget PersonMerge[]     @relation("mergeTarget")
+
+  @@index([emailNormalized])
+  @@index([phoneE164])
+  @@map("people")
+}
+
+model Organization {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  legalName           String    @map("legal_name")
+  legalNameNormalized String    @map("legal_name_normalized")
+  legalForm           String?   @map("legal_form")
+  countryCode         String    @map("country_code") @db.Char(2)
+  wilayaId            Int?      @map("wilaya_id") @db.SmallInt
+  isPlaceholder       Boolean   @default(false) @map("is_placeholder")
+  anonymizedAt        DateTime? @map("anonymized_at") @db.Timestamptz
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  country     Country              @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  wilaya      Wilaya?              @relation(fields: [wilayaId], references: [id], onDelete: Restrict)
+  members     OrganizationMember[]
+  submissions Submission[]
+
+  @@index([legalNameNormalized])
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  organizationId     String  @map("organization_id") @db.Uuid
+  personId           String  @map("person_id") @db.Uuid
+  roleInOrganization String? @map("role_in_organization")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  person       Person       @relation(fields: [personId], references: [id], onDelete: Restrict)
+
+  @@id([organizationId, personId])
+  @@map("organization_members")
+}
+
+model PersonNotDuplicatePair {
+  personAId        String   @map("person_a_id") @db.Uuid
+  personBId        String   @map("person_b_id") @db.Uuid
+  decidedByUserId  String   @map("decided_by_user_id") @db.Uuid
+  reason           String
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  personA Person @relation("pairA", fields: [personAId], references: [id], onDelete: Restrict)
+  personB Person @relation("pairB", fields: [personBId], references: [id], onDelete: Restrict)
+
+  @@id([personAId, personBId])
+  @@map("person_not_duplicate_pairs")
+}
+
+model PersonMerge {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourcePersonId    String    @map("source_person_id") @db.Uuid
+  targetPersonId    String    @map("target_person_id") @db.Uuid
+  mergedByUserId    String    @map("merged_by_user_id") @db.Uuid
+  reason            String
+  mergedAt          DateTime  @default(now()) @map("merged_at") @db.Timestamptz
+  reversedAt        DateTime? @map("reversed_at") @db.Timestamptz
+  reversedByUserId  String?   @map("reversed_by_user_id") @db.Uuid
+  reversalReason    String?   @map("reversal_reason")
+
+  source Person             @relation("mergeSource", fields: [sourcePersonId], references: [id], onDelete: Restrict)
+  target Person             @relation("mergeTarget", fields: [targetPersonId], references: [id], onDelete: Restrict)
+  moves  PersonMergeMove[]
+
+  @@map("person_merges")
+}
+
+model PersonMergeMove {
+  mergeId      String @map("merge_id") @db.Uuid
+  submissionId String @map("submission_id") @db.Uuid
+
+  merge      PersonMerge @relation(fields: [mergeId], references: [id], onDelete: Restrict)
+  submission Submission  @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@id([mergeId, submissionId])
+  @@map("person_merge_moves")
+}
+
+// ---------------------------------------------------------------- Submissions
+
+model Submission {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference               String    @unique
+  categoryId              String    @map("category_id") @db.Uuid
+  formVersionId           String    @map("form_version_id") @db.Uuid
+  personId                String    @map("person_id") @db.Uuid
+  organizationId          String?   @map("organization_id") @db.Uuid
+  applicantType           String    @map("applicant_type")
+  status                  String    @default("NEW")
+  assignedAdminId         String?   @map("assigned_admin_id") @db.Uuid
+  followUpAt              DateTime? @map("follow_up_at") @db.Date
+  language                String
+  howDidYouHear           String?   @map("how_did_you_hear")
+  privacyNoticeVersionId  String    @map("privacy_notice_version_id") @db.Uuid
+  privacyAckAt            DateTime  @map("privacy_ack_at") @db.Timestamptz
+  accuracyDeclaredAt      DateTime  @map("accuracy_declared_at") @db.Timestamptz
+  source                  String    @default("WEB")
+  submittedIpHash         String?   @map("submitted_ip_hash")
+  searchText              String?   @map("search_text")
+  rowVersion              Int       @default(0) @map("row_version")
+  submittedAt             DateTime  @default(now()) @map("submitted_at") @db.Timestamptz
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  closedAt                DateTime? @map("closed_at") @db.Timestamptz
+  lastActivityAt          DateTime  @default(now()) @map("last_activity_at") @db.Timestamptz
+  anonymizedAt            DateTime? @map("anonymized_at") @db.Timestamptz
+
+  category            Category                @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  formVersion         FormVersion             @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
+  person              Person                  @relation(fields: [personId], references: [id], onDelete: Restrict)
+  organization        Organization?           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  assignedAdmin       User?                   @relation("assignedAdmin", fields: [assignedAdminId], references: [id], onDelete: Restrict)
+  privacyNoticeVersion PrivacyNoticeVersion   @relation(fields: [privacyNoticeVersionId], references: [id], onDelete: Restrict)
+  serviceRequest      ServiceRequestDetails?
+  projectHolder       ProjectHolderDetails?
+  expert              ExpertDetails?
+  trainer             TrainerDetails?
+  investor            InvestorDetails?
+  services            SubmissionService[]
+  sectors             SubmissionSector[]
+  multiChoices        SubmissionMultiChoice[]
+  customAnswers       SubmissionCustomAnswers?
+  statusHistory       SubmissionStatusHistory[]
+  notes               Note[]
+  documents           SubmissionDocument[]
+  emails              EmailOutbox[]
+  mergeMoves          PersonMergeMove[]
+  idempotency         IdempotencyRecord[]
+  uploadTokens        UploadToken[]
+
+  @@index([status, categoryId, submittedAt(sort: Desc)])
+  @@index([assignedAdminId])
+  @@index([personId])
+  @@map("submissions")
+}
+
+model ServiceRequestDetails {
+  submissionId    String @id @map("submission_id") @db.Uuid
+  companyStatus   String @map("company_status")
+  desiredTimeline String @map("desired_timeline")
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@map("service_request_details")
+}
+
+model ProjectHolderDetails {
+  submissionId         String @id @map("submission_id") @db.Uuid
+  projectName          String? @map("project_name")
+  sectorCode           String @map("sector_code")
+  projectStage         String @map("project_stage")
+  estimatedBudgetRange String @map("estimated_budget_range")
+  selfFundingRange     String @map("self_funding_range")
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  sector     Sector     @relation(fields: [sectorCode], references: [code], onDelete: Restrict)
+
+  @@map("project_holder_details")
+}
+
+model ExpertDetails {
+  submissionId    String @id @map("submission_id") @db.Uuid
+  yearsExperience Int    @map("years_experience") @db.SmallInt
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@map("expert_details")
+}
+
+model TrainerDetails {
+  submissionId   String  @id @map("submission_id") @db.Uuid
+  trainingTopics String? @map("training_topics")
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@map("trainer_details")
+}
+
+model InvestorDetails {
+  submissionId    String @id @map("submission_id") @db.Uuid
+  investorProfile String @map("investor_profile")
+  capacityRange   String @map("capacity_range")
+  involvement     String
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@map("investor_details")
+}
+
+model SubmissionService {
+  submissionId String @map("submission_id") @db.Uuid
+  serviceCode  String @map("service_code")
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  service    Service    @relation(fields: [serviceCode], references: [code], onDelete: Restrict)
+
+  @@id([submissionId, serviceCode])
+  @@map("submission_services")
+}
+
+model SubmissionSector {
+  submissionId String @map("submission_id") @db.Uuid
+  sectorCode   String @map("sector_code")
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  sector     Sector     @relation(fields: [sectorCode], references: [code], onDelete: Restrict)
+
+  @@id([submissionId, sectorCode])
+  @@map("submission_sectors")
+}
+
+/// Enum-coded multi-choice reporting fields (specializations, languages, engagement types,
+/// support needs, formats). Codes are validated against the form version before insert.
+model SubmissionMultiChoice {
+  submissionId String @map("submission_id") @db.Uuid
+  fieldKey     String @map("field_key")
+  code         String
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@id([submissionId, fieldKey, code])
+  @@index([fieldKey, code])
+  @@map("submission_multi_choices")
+}
+
+model SubmissionCustomAnswers {
+  submissionId  String @id @map("submission_id") @db.Uuid
+  formVersionId String @map("form_version_id") @db.Uuid
+  answers       Json
+
+  submission  Submission  @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  formVersion FormVersion @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
+
+  @@map("submission_custom_answers")
+}
+
+model IdempotencyRecord {
+  key               String    @id @db.Uuid
+  payloadSha256     String    @map("payload_sha256")
+  status            String
+  submissionId      String?   @map("submission_id") @db.Uuid
+  responseReference String?   @map("response_reference")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz
+
+  submission Submission? @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@map("idempotency_records")
+}
+
+model SubmissionStatusHistory {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submissionId       String    @map("submission_id") @db.Uuid
+  fromStatus         String?   @map("from_status")
+  toStatus           String    @map("to_status")
+  reasonCode         String?   @map("reason_code")
+  reason             String?
+  interviewConfirmed Boolean   @default(false) @map("interview_confirmed")
+  interviewHeldOn    DateTime? @map("interview_held_on") @db.Date
+  changedByUserId    String?   @map("changed_by_user_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  changedBy  User?      @relation(fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([submissionId, createdAt])
+  @@map("submission_status_history")
+}
+
+model Note {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submissionId     String   @map("submission_id") @db.Uuid
+  kind             String
+  createdByUserId  String   @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  currentVersionNo Int      @default(1) @map("current_version_no") @db.SmallInt
+  rowVersion       Int      @default(0) @map("row_version")
+
+  submission Submission    @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  createdBy  User          @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  versions   NoteVersion[]
+
+  @@index([submissionId])
+  @@map("notes")
+}
+
+model NoteVersion {
+  noteId           String    @map("note_id") @db.Uuid
+  versionNo        Int       @map("version_no") @db.SmallInt
+  body             String
+  contactChannel   String?   @map("contact_channel")
+  contactDirection String?   @map("contact_direction")
+  occurredAt       DateTime? @map("occurred_at") @db.Timestamptz
+  authorUserId     String    @map("author_user_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  note   Note @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  author User @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@id([noteId, versionNo])
+  @@map("note_versions")
+}
+
+// ---------------------------------------------------------------- Uploads & documents
+
+model UploadToken {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash              String    @unique @map("token_hash")
+  formSessionHash        String    @map("form_session_hash")
+  categoryId             String    @map("category_id") @db.Uuid
+  formVersionId          String    @map("form_version_id") @db.Uuid
+  uploadSlotKey          String    @map("upload_slot_key")
+  storageKey             String    @map("storage_key")
+  originalFilename       String    @map("original_filename")
+  mimeDetected           String    @map("mime_detected")
+  sizeBytes              Int       @map("size_bytes")
+  sha256                 String
+  createdIpHash          String?   @map("created_ip_hash")
+  expiresAt              DateTime  @map("expires_at") @db.Timestamptz
+  consumedAt             DateTime? @map("consumed_at") @db.Timestamptz
+  consumedBySubmissionId String?   @map("consumed_by_submission_id") @db.Uuid
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  formVersion FormVersion @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
+  submission  Submission? @relation(fields: [consumedBySubmissionId], references: [id], onDelete: Restrict)
+
+  @@index([expiresAt])
+  @@map("upload_tokens")
+}
+
+model Document {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentTypeCode String   @map("document_type_code")
+  currentVersionId String?  @unique @map("current_version_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  documentType   DocumentTypeRef      @relation(fields: [documentTypeCode], references: [code], onDelete: Restrict)
+  currentVersion DocumentVersion?     @relation("currentVersion", fields: [currentVersionId], references: [id], onDelete: Restrict)
+  versions       DocumentVersion[]    @relation("documentVersions")
+  submissions    SubmissionDocument[]
+
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentId        String    @map("document_id") @db.Uuid
+  versionNo         Int       @map("version_no") @db.SmallInt
+  storageKey        String    @unique @map("storage_key")
+  originalFilename  String    @map("original_filename")
+  mimeDetected      String    @map("mime_detected")
+  sizeBytes         Int       @map("size_bytes")
+  sha256            String
+  source            String
+  uploadSlotKey     String?   @map("upload_slot_key")
+  uploadedByUserId  String?   @map("uploaded_by_user_id") @db.Uuid
+  scanStatus        String    @default("PENDING_SCAN") @map("scan_status")
+  scanAttempts      Int       @default(0) @map("scan_attempts") @db.SmallInt
+  scanLastError     String?   @map("scan_last_error")
+  scanThreat        String?   @map("scan_threat")
+  scannedAt         DateTime? @map("scanned_at") @db.Timestamptz
+  objectDeletedAt   DateTime? @map("object_deleted_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  document       Document            @relation("documentVersions", fields: [documentId], references: [id], onDelete: Restrict)
+  currentOf      Document?           @relation("currentVersion")
+  accessLog      DocumentAccessLog[]
+
+  @@unique([documentId, versionNo])
+  @@index([scanStatus])
+  @@map("document_versions")
+}
+
+model SubmissionDocument {
+  submissionId String @map("submission_id") @db.Uuid
+  documentId   String @map("document_id") @db.Uuid
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  document   Document   @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@id([submissionId, documentId])
+  @@map("submission_documents")
+}
+
+model DocumentAccessLog {
+  id                BigInt   @id @default(autoincrement())
+  documentVersionId String   @map("document_version_id") @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  action            String
+  occurredAt        DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+  requestId         String?  @map("request_id")
+
+  documentVersion DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Restrict)
+  user            User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("document_access_log")
+}
+
+// ---------------------------------------------------------------- Audit, notifications, exports
+
+model AuditEvent {
+  id              BigInt   @id @default(autoincrement())
+  occurredAt      DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+  actorType       String   @map("actor_type")
+  actorUserId     String?  @map("actor_user_id") @db.Uuid
+  action          String
+  entityType      String?  @map("entity_type")
+  entityId        String?  @map("entity_id") @db.Uuid
+  before          Json?
+  after           Json?
+  requestId       String?  @map("request_id")
+  ipHash          String?  @map("ip_hash")
+  externalEventId String?  @unique @map("external_event_id")
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([occurredAt])
+  @@index([actorUserId])
+  @@map("audit_events")
+}
+
+model IdpEventSync {
+  id            Int       @id
+  lastEventTime BigInt    @default(0) @map("last_event_time")
+  lastRunAt     DateTime? @map("last_run_at") @db.Timestamptz
+  lastStatus    String?   @map("last_status")
+  failingSince  DateTime? @map("failing_since") @db.Timestamptz
+
+  @@map("idp_event_sync")
+}
+
+model AnonymizationLog {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId         String    @unique @map("request_id") @db.Uuid
+  scope             String
+  targetId          String    @map("target_id") @db.Uuid
+  reasonCode        String    @map("reason_code")
+  performedByUserId String?   @map("performed_by_user_id") @db.Uuid
+  performedAt       DateTime  @default(now()) @map("performed_at") @db.Timestamptz
+  ledgerWrittenAt   DateTime? @map("ledger_written_at") @db.Timestamptz
+
+  @@map("anonymization_log")
+}
+
+model EmailOutbox {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submissionId String?   @map("submission_id") @db.Uuid
+  template     String
+  language     String
+  toAddress    String?   @map("to_address")
+  status       String    @default("PENDING")
+  attempts     Int       @default(0)
+  lastError    String?   @map("last_error")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  sentAt       DateTime? @map("sent_at") @db.Timestamptz
+
+  submission Submission? @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@map("email_outbox")
+}
+
+model Export {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestedByUserId String   @map("requested_by_user_id") @db.Uuid
+  filter            Json
+  columns           String[]
+  rowCount          Int      @map("row_count")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("exports")
+}
+
+// ---------------------------------------------------------------- Reference & configuration
+
+model Country {
+  code     String @id @db.Char(2)
+  nameAr   String @map("name_ar")
+  nameFr   String @map("name_fr")
+  dialCode String @map("dial_code")
+
+  people        Person[]
+  organizations Organization[]
+
+  @@map("countries")
+}
+
+model Wilaya {
+  id     Int     @id @db.SmallInt
+  code   String  @unique
+  nameAr String  @map("name_ar")
+  nameFr String  @map("name_fr")
+  active Boolean @default(true)
+
+  people        Person[]
+  organizations Organization[]
+
+  @@map("wilayas")
+}
+
+model Sector {
+  code         String  @id
+  nameAr       String  @map("name_ar")
+  nameFr       String  @map("name_fr")
+  active       Boolean @default(true)
+  displayOrder Int     @default(0) @map("display_order")
+
+  projectHolders ProjectHolderDetails[]
+  submissions    SubmissionSector[]
+
+  @@map("sectors")
+}
+
+model Service {
+  code          String   @id
+  nameAr        String   @map("name_ar")
+  nameFr        String   @map("name_fr")
+  descriptionAr String   @default("") @map("description_ar")
+  descriptionFr String   @default("") @map("description_fr")
+  icon          String   @default("briefcase")
+  active        Boolean  @default(true)
+  displayOrder  Int      @default(0) @map("display_order")
+  priceDzd      Decimal? @map("price_dzd") @db.Decimal(18, 2)
+  priceNoteAr   String?  @map("price_note_ar")
+  priceNoteFr   String?  @map("price_note_fr")
+
+  submissions SubmissionService[]
+
+  @@map("services")
+}
+
+model ServiceModel {
+  code   String  @id
+  nameAr String  @map("name_ar")
+  nameFr String  @map("name_fr")
+  active Boolean @default(false)
+
+  @@map("service_models")
+}
+
+model DocumentTypeRef {
+  code   String @id
+  nameAr String @map("name_ar")
+  nameFr String @map("name_fr")
+
+  documents  Document[]
+  categories DocumentTypeCategory[]
+
+  @@map("document_types")
+}
+
+model DocumentTypeCategory {
+  documentTypeCode String @map("document_type_code")
+  categoryId       String @map("category_id") @db.Uuid
+
+  documentType DocumentTypeRef @relation(fields: [documentTypeCode], references: [code], onDelete: Restrict)
+  category     Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@id([documentTypeCode, categoryId])
+  @@map("document_type_categories")
+}
+
+model PrivacyNoticeVersion {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  version     Int      @unique
+  publishedAt DateTime @default(now()) @map("published_at") @db.Timestamptz
+  contentAr   String   @map("content_ar")
+  contentFr   String   @map("content_fr")
+  sha256      String
+
+  submissions Submission[]
+
+  @@map("privacy_notice_versions")
+}
+
+model AppSetting {
+  key   String @id
+  value Json
+
+  @@map("app_settings")
+}
+
+// ---------------------------------------------------------------- Form builder
+
+model Category {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code              String   @unique
+  kind              String
+  nameAr            String   @map("name_ar")
+  nameFr            String   @map("name_fr")
+  descriptionAr     String   @default("") @map("description_ar")
+  descriptionFr     String   @default("") @map("description_fr")
+  icon              String
+  publicationFlag   String?  @map("publication_flag")
+  interviewRequired Boolean  @default(false) @map("interview_required")
+  createdByUserId   String?  @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion        Int      @default(0) @map("row_version")
+
+  form          Form?
+  submissions   Submission[]
+  uploadTokens  UploadToken[]
+  documentTypes DocumentTypeCategory[]
+
+  @@map("categories")
+}
+
+model Form {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId         String   @unique @map("category_id") @db.Uuid
+  currentDraft       Json     @map("current_draft")
+  publishedVersionId String?  @unique @map("published_version_id") @db.Uuid
+  status             String   @default("DRAFT")
+  visibleOnJoin      Boolean  @default(true) @map("visible_on_join")
+  joinOrder          Int      @default(0) @map("join_order") @db.SmallInt
+  updatedByUserId    String?  @map("updated_by_user_id") @db.Uuid
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion         Int      @default(0) @map("row_version")
+
+  category         Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  publishedVersion FormVersion?  @relation("publishedVersion", fields: [publishedVersionId], references: [id], onDelete: Restrict)
+  versions         FormVersion[] @relation("formVersions")
+
+  @@map("forms")
+}
+
+model FormVersion {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  formId            String   @map("form_id") @db.Uuid
+  versionNo         Int      @map("version_no")
+  definition        Json
+  schemaSha256      String   @map("schema_sha256")
+  publishedByUserId String?  @map("published_by_user_id") @db.Uuid
+  publishedAt       DateTime @default(now()) @map("published_at") @db.Timestamptz
+  supersededAt      DateTime? @map("superseded_at") @db.Timestamptz
+
+  form          Form                      @relation("formVersions", fields: [formId], references: [id], onDelete: Restrict)
+  publishedOf   Form?                     @relation("publishedVersion")
+  submissions   Submission[]
+  customAnswers SubmissionCustomAnswers[]
+  uploadTokens  UploadToken[]
+
+  @@unique([formId, versionNo])
+  @@map("form_versions")
+}
+
+// ---------------------------------------------------------------- Page builder
+
+model Page {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug               String    @unique
+  publishedVersionId String?   @unique @map("published_version_id") @db.Uuid
+  pageKind           String    @map("page_kind")
+  languages          String    @default("AR_FR")
+  status             String    @default("DRAFT")
+  lockedByUserId     String?   @map("locked_by_user_id") @db.Uuid
+  lockedAt           DateTime? @map("locked_at") @db.Timestamptz
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  rowVersion         Int       @default(0) @map("row_version")
+
+  publishedVersion PageVersion?  @relation("pagePublished", fields: [publishedVersionId], references: [id], onDelete: Restrict)
+  drafts           PageDraft[]
+  versions         PageVersion[] @relation("pageVersions")
+
+  @@map("pages")
+}
+
+model PageDraft {
+  pageId          String   @map("page_id") @db.Uuid
+  language        String
+  puckData        Json     @map("puck_data")
+  seoTitle        String   @default("") @map("seo_title")
+  seoDescription  String   @default("") @map("seo_description")
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Restrict)
+
+  @@id([pageId, language])
+  @@map("page_drafts")
+}
+
+model PageVersion {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pageId          String    @map("page_id") @db.Uuid
+  versionNo       Int       @map("version_no")
+  data            Json
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  renderStatus    String    @default("PENDING") @map("render_status")
+  renderError     String?   @map("render_error")
+  activatedAt     DateTime? @map("activated_at") @db.Timestamptz
+  unpublish       Boolean   @default(false)
+
+  page        Page  @relation("pageVersions", fields: [pageId], references: [id], onDelete: Restrict)
+  publishedOf Page? @relation("pagePublished")
+
+  @@unique([pageId, versionNo])
+  @@map("page_versions")
+}
+
+model SiteRelease {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  releaseNo       Int       @unique @map("release_no")
+  manifest        Json?
+  reason          String
+  status          String    @default("BUILDING")
+  error           String?
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  activatedAt     DateTime? @map("activated_at") @db.Timestamptz
+
+  @@map("site_releases")
+}
+
+model MediaAsset {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storageKey       String    @unique @map("storage_key")
+  originalFilename String    @map("original_filename")
+  mime             String
+  width            Int
+  height           Int
+  sizeBytes        Int       @map("size_bytes")
+  altAr            String    @map("alt_ar")
+  altFr            String    @map("alt_fr")
+  uploadedByUserId String?   @map("uploaded_by_user_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz
+
+  @@map("media_assets")
+}
+
+model SiteSettingsVersion {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  versionNo         Int      @unique @map("version_no")
+  data              Json
+  publishedByUserId String?  @map("published_by_user_id") @db.Uuid
+  publishedAt       DateTime @default(now()) @map("published_at") @db.Timestamptz
+
+  @@map("site_settings_versions")
+}
