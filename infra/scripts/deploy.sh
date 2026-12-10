@@ -8,14 +8,14 @@ export AUBE_TAG=$TAG
 COMPOSE="docker compose -f docker-compose.prod.yml --env-file .env"
 
 echo "pull $TAG"
-$COMPOSE pull api worker nginx
+$COMPOSE pull api worker nginx keycloak
 echo "pre-deploy database backup"
 mkdir -p backups/predeploy
 $COMPOSE exec -T postgres pg_dump -U postgres -Fc aube_app > "backups/predeploy/aube_app-$(date -u +%Y%m%dT%H%M%SZ)-before-$TAG.dump"
 echo "migrations (migration role)"
 $COMPOSE run --rm -e DATABASE_MIGRATION_URL="$(grep ^DATABASE_MIGRATION_URL= .env | cut -d= -f2-)" migrate
 echo "restart"
-$COMPOSE up -d api worker nginx
+$COMPOSE up -d api worker nginx keycloak
 for i in $(seq 1 30); do
   if $COMPOSE exec -T api node -e "fetch('http://127.0.0.1:3000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
     echo "healthy"; break; fi
