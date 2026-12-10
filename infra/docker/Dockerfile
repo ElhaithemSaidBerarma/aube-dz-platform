@@ -56,7 +56,7 @@ WORKDIR /ext
 COPY infra/keycloak/extensions/trusted-device/ ./
 RUN mvn -q -B package
 
-FROM quay.io/keycloak/keycloak:26.4.7 AS keycloak
+FROM quay.io/keycloak/keycloak:26.8.2-4 AS keycloak
 COPY --from=kc-ext /ext/target/aube-trusted-device.jar /opt/keycloak/providers/
 COPY infra/keycloak/themes/aube /opt/keycloak/themes/aube
 ENV KC_DB=postgres KC_HEALTH_ENABLED=true KC_HTTP_RELATIVE_PATH=/auth
